@@ -1,0 +1,147 @@
+import { useEffect, useState } from "react";
+import { SERVICE_OPTIONS, validateContact } from "@/src/utils/validate";
+import { SITE } from "@/src/data/site";
+import Icon from "./Icon";
+
+const EMPTY = { name: "", email: "", phone: "", service: "", message: "", website: "" };
+
+export default function ContactForm({ initialService = "" }) {
+  const [values, setValues] = useState({ ...EMPTY, service: initialService });
+  const [budget, setBudget] = useState("");
+  const [timeline, setTimeline] = useState("");
+  const [errors, setErrors] = useState({});
+  const [status, setStatus] = useState("idle"); // idle | submitting | success | error
+  const [serverError, setServerError] = useState("");
+
+  useEffect(() => {
+    if (initialService) setValues((v) => ({ ...v, service: v.service || initialService }));
+  }, [initialService]);
+
+  const set = (e) => {
+    const { name, value } = e.target;
+    setValues((v) => ({ ...v, [name]: value }));
+    if (errors[name]) setErrors((er) => ({ ...er, [name]: undefined }));
+  };
+
+  const onSubmit = async (e) => {
+    e.preventDefault();
+    if (status === "submitting") return;
+    const { errors: found, clean } = validateContact(values);
+    setErrors(found);
+    if (Object.keys(found).length) {
+      const first = Object.keys(found)[0];
+      document.getElementById(`cf-${first}`)?.focus();
+      return;
+    }
+    setStatus("submitting");
+    setServerError("");
+    try {
+      const res = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...clean, message: [clean.message, budget && `Budget: ${budget}`, timeline && `Timeline: ${timeline}`].filter(Boolean).join("\n\n"), website: values.website }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok === true) {
+        setStatus("success");
+        setValues({ ...EMPTY });
+        setBudget(""); setTimeline("");
+      } else {
+        if (data.errors) setErrors(data.errors);
+        setServerError(data.message || "Your message could not be sent right now.");
+        setStatus("error");
+      }
+    } catch {
+      setServerError("We couldn't reach the server. Please check your connection and try again.");
+      setStatus("error");
+    }
+  };
+
+  if (status === "success") {
+    return (
+      <div className="form-success" role="status">
+        <Icon name="Check" size={28} />
+        <h3>Message sent</h3>
+        <p>Thank you. We&apos;ve received your message and will reply to the email address you provided.</p>
+        <button type="button" className="btn btn-ghost" onClick={() => setStatus("idle")}>
+          <span>Send another message</span>
+        </button>
+      </div>
+    );
+  }
+
+  const field = (id, label, props = {}, required = false) => (
+    <div className={`field${errors[id] ? " has-error" : ""}`}>
+      <label htmlFor={`cf-${id}`}>
+        {label}
+        {required ? <span aria-hidden="true"> *</span> : <span className="optional"> (optional)</span>}
+      </label>
+      <input id={`cf-${id}`} name={id} value={values[id]} onChange={set} aria-invalid={!!errors[id]} aria-describedby={errors[id] ? `cf-${id}-err` : undefined} required={required} {...props} />
+      {errors[id] && (
+        <p className="field-error" id={`cf-${id}-err`}>
+          {errors[id]}
+        </p>
+      )}
+    </div>
+  );
+
+  return (
+    <form className="contact-form" onSubmit={onSubmit} noValidate>
+      <div className="brief-intro"><span className="studio-kicker">PROJECT BRIEF</span><h2>Tell us what you have in mind.</h2><p>Share a few details so we can make the first conversation productive.</p></div>
+      <div className="field-row">
+        {field("name", "Full name", { type: "text", autoComplete: "name" }, true)}
+        {field("email", "Email", { type: "email", autoComplete: "email", inputMode: "email" }, true)}
+      </div>
+      <div className="field-row">
+        {field("phone", "Phone", { type: "tel", autoComplete: "tel" })}
+        <div className={`field${errors.service ? " has-error" : ""}`}>
+          <label htmlFor="cf-service">
+            Service<span className="optional"> (optional)</span>
+          </label>
+          <select id="cf-service" name="service" value={values.service} onChange={set}>
+            <option value="">Select a service</option>
+            {SERVICE_OPTIONS.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div className={`field${errors.message ? " has-error" : ""}`}>
+        <label htmlFor="cf-message">
+          Project details<span aria-hidden="true"> *</span>
+        </label>
+        <textarea id="cf-message" name="message" rows={6} maxLength={3700} placeholder="What are you building, who is it for, and what would success look like?" value={values.message} onChange={set} aria-invalid={!!errors.message} aria-describedby={errors.message ? "cf-message-err" : undefined} required />
+        {errors.message && (
+          <p className="field-error" id="cf-message-err">
+            {errors.message}
+          </p>
+        )}
+      </div>
+      <div className="field-row">
+        <div className="field"><label htmlFor="brief-budget">Budget (optional)</label><select id="brief-budget" value={budget} onChange={e=>setBudget(e.target.value)}><option value="">Select budget range</option>{["Under $2,500", "$2,500–$10,000", "$10,000–$25,000", "$25,000+", "Not decided"].map(x=><option key={x}>{x}</option>)}</select></div>
+        <div className="field"><label htmlFor="brief-timeline">Timeline (optional)</label><select id="brief-timeline" value={timeline} onChange={e=>setTimeline(e.target.value)}><option value="">Select timeline</option>{["Within a month", "1–3 months", "3–6 months", "Flexible"].map(x=><option key={x}>{x}</option>)}</select></div>
+      </div>
+      {/* Honeypot: hidden from people, tempting to bots. */}
+      <div className="hp" aria-hidden="true">
+        <label htmlFor="cf-website">Website</label>
+        <input id="cf-website" name="website" tabIndex={-1} autoComplete="off" value={values.website} onChange={set} />
+      </div>
+
+      {status === "error" && (
+        <div className="form-error" role="alert">
+          <p>{serverError}</p>
+          <p>
+            You can also email us directly at <a href={`mailto:${SITE.email}`}>{SITE.email}</a>.
+          </p>
+        </div>
+      )}
+
+      <button type="submit" className="btn btn-primary" disabled={status === "submitting"}>
+        <span>{status === "submitting" ? "Sending…" : "Send message"}</span>
+        <Icon name="ArrowRight" size={18} className="btn-arrow" />
+      </button>
+    </form>
+  );
+}

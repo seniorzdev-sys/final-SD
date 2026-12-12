@@ -1,0 +1,3 @@
+# Visual upgrade
+
+Nine new AI-generated illustrative images are integrated locally: seven services, homepage introduction and team collaboration. They are concept imagery, not actual employee photos, client dashboards or verified metrics. The original about portrait, technology banner, portfolio screenshots, logo and 3D robot remain intact. Images are individual WebP files; original generated crops are in assets-source/originals/premium. The existing image build script now preserves these assets. No CSS, layout, theme tokens or animation code was changed. The base is Seniorz-Dev-Dark-Premium-Final.zip. Live browser/build testing not performed.
