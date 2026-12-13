@@ -1,63 +1,143 @@
-import { validateContact } from "@/src/utils/validate";
+import { getSupabase } from "../../src/lib/supabase";
+import { validateContact } from "../../src/utils/validate";
 
-// Very small in-memory rate limit (per server instance). Use a shared store in multi-instance deployments.
-const hits = new Map();
-const WINDOW_MS = 10 * 60 * 1000;
-const MAX_HITS = 5;
+const BUDGET_OPTIONS = [
+  "Under $2,500",
+  "$2,500–$10,000",
+  "$10,000–$25,000",
+  "$25,000+",
+  "Not decided",
+];
 
-function limited(ip) {
-  const now = Date.now();
-  const recent = (hits.get(ip) || []).filter((t) => now - t < WINDOW_MS);
-  recent.push(now);
-  hits.set(ip, recent);
-  return recent.length > MAX_HITS;
-}
-
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const TIMELINE_OPTIONS = [
+  "Within a month",
+  "1–3 months",
+  "3–6 months",
+  "Flexible",
+];
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
-    res.setHeader("Allow", "POST");
-    return res.status(405).json({ ok: false, message: "Method not allowed." });
-  }
+    res.setHeader("Allow", ["POST"]);
 
-  const body = req.body && typeof req.body === "object" ? req.body : {};
-
-  // Honeypot: pretend nothing happened, but send nothing.
-  if (body.website) return res.status(200).json({ ok: true });
-
-  const ip = (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "unknown").toString().split(",")[0].trim();
-  if (limited(ip)) return res.status(429).json({ ok: false, message: "Too many messages. Please try again later." });
-
-  const { errors, clean } = validateContact(body);
-  if (Object.keys(errors).length) return res.status(400).json({ ok: false, errors, message: "Please correct the highlighted fields." });
-
-  const { RESEND_API_KEY, CONTACT_TO_EMAIL, CONTACT_FROM_EMAIL } = process.env;
-  if (!RESEND_API_KEY || !CONTACT_TO_EMAIL || !CONTACT_FROM_EMAIL) {
-    // Never claim success when nothing was delivered.
-    return res.status(503).json({ ok: false, message: "The contact form isn't connected to an email service yet, so your message was not sent." });
+    return res.status(405).json({
+      ok: false,
+      message: "Method not allowed.",
+    });
   }
 
   try {
-    const r = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: CONTACT_FROM_EMAIL,
-        to: CONTACT_TO_EMAIL.split(",").map((s) => s.trim()),
-        reply_to: clean.email,
-        subject: `New website enquiry from ${clean.name}`,
-        text: `Name: ${clean.name}\nEmail: ${clean.email}\nPhone: ${clean.phone || "-"}\nService: ${clean.service || "-"}\n\n${clean.message}`,
-        html: `<p><strong>Name:</strong> ${esc(clean.name)}<br><strong>Email:</strong> ${esc(clean.email)}<br><strong>Phone:</strong> ${esc(clean.phone || "-")}<br><strong>Service:</strong> ${esc(clean.service || "-")}</p><p>${esc(clean.message).replace(/\n/g, "<br>")}</p>`,
-      }),
-    });
-    if (!r.ok) {
-      console.error("Contact email provider error", r.status);
-      return res.status(502).json({ ok: false, message: "We couldn't deliver your message right now." });
+    const body = req.body || {};
+
+    // Reject unexpected input types.
+    const fields = [
+      "name",
+      "email",
+      "phone",
+      "service",
+      "message",
+      "website",
+      "budget",
+      "timeline",
+    ];
+
+    const values = {};
+
+    for (const field of fields) {
+      const value = body[field];
+
+      if (value != null && typeof value !== "string") {
+        return res.status(400).json({
+          ok: false,
+          message: "Invalid form data.",
+        });
+      }
+
+      values[field] = (value || "").trim();
     }
-    return res.status(200).json({ ok: true });
-  } catch (err) {
-    console.error("Contact email error", err);
-    return res.status(502).json({ ok: false, message: "We couldn't deliver your message right now." });
+
+    // Honeypot spam protection.
+    if (values.website) {
+      return res.status(200).json({ ok: true });
+    }
+
+    // Server-side validation.
+    const { errors, clean } = validateContact(values);
+
+    if (Object.keys(errors).length > 0) {
+      return res.status(400).json({
+        ok: false,
+        errors,
+        message: "Please check the form fields.",
+      });
+    }
+
+    if (values.budget && !BUDGET_OPTIONS.includes(values.budget)) {
+      return res.status(400).json({
+        ok: false,
+        message: "Invalid budget selection.",
+      });
+    }
+
+    if (values.timeline && !TIMELINE_OPTIONS.includes(values.timeline)) {
+      return res.status(400).json({
+        ok: false,
+        message: "Invalid timeline selection.",
+      });
+    }
+
+    if (
+      clean.name.length > 100 ||
+      clean.email.length > 254 ||
+      clean.message.length > 3700
+    ) {
+      return res.status(400).json({
+        ok: false,
+        message: "One or more fields are too long.",
+      });
+    }
+
+    // Connect to Supabase.
+    const supabase = getSupabase();
+
+    // Save client inquiry.
+    const { error } = await supabase.from("contact_inquiries").insert({
+      full_name: clean.name,
+      email: clean.email,
+      phone: clean.phone || null,
+      service: clean.service || null,
+      project_details: clean.message,
+      budget: values.budget || null,
+      timeline: values.timeline || null,
+    });
+
+    if (error) {
+      console.error("Supabase insert error:", error.message);
+
+      return res.status(500).json({
+        ok: false,
+        message: "Your message could not be saved. Please try again.",
+      });
+    }
+
+    return res.status(200).json({
+      ok: true,
+      message: "Message submitted successfully.",
+    });
+  } catch (error) {
+    console.error("Contact API error:", error.message);
+
+    return res.status(500).json({
+      ok: false,
+      message: "Something went wrong. Please try again.",
+    });
   }
 }
+
+export const config = {
+  api: {
+    bodyParser: {
+      sizeLimit: "32kb",
+    },
+  },
+};
