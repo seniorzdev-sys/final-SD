@@ -6,7 +6,10 @@ import useScrolled from "@/src/hooks/useScrolled";
 import { NAV, SERVICES } from "@/src/data/site";
 import Icon from "@/src/components/common/Icon";
 
-const isActive = (pathname, href) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
+const isActive = (pathname, href) =>
+  href === "/"
+    ? pathname === "/"
+    : pathname === href || pathname.startsWith(`${href}/`);
 
 export default function Header() {
   const router = useRouter();
@@ -46,7 +49,11 @@ export default function Header() {
       }
     };
     const onClick = (e) => {
-      if (menuOpen && dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+      if (
+        menuOpen &&
+        dropdownRef.current &&
+        !dropdownRef.current.contains(e.target)
+      ) {
         setHovered(false);
         setPinned(false);
       }
@@ -83,29 +90,67 @@ export default function Header() {
   }, [mobileOpen]);
 
   return (
-    <header className={`site-header${scrolled ? " is-scrolled" : ""}${mobileOpen ? " is-open" : ""}`}>
+    <header
+      className={`site-header${scrolled ? " is-scrolled" : ""}${mobileOpen ? " is-open" : ""}`}
+    >
       <div className="container header-inner">
         <Link href="/" className="brand" aria-label="Seniorz Dev home">
-          <Image src="/images/logo.png" alt="Seniorz Dev" width={210} height={36} priority />
+          <img
+            src="/images/logo.png"
+            alt="Seniorz Dev"
+            width={900}
+            height={154}
+            style={{
+              width: "200px",
+              height: "auto",
+              objectFit: "contain",
+              display: "block",
+            }}
+          />
         </Link>
 
         <nav className="nav-desktop" aria-label="Primary">
           <ul>
             {NAV.map((item) =>
               item.children ? (
-                <li key={item.href} className="has-menu" ref={dropdownRef} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+                <li
+                  key={item.href}
+                  className="has-menu"
+                  ref={dropdownRef}
+                  onMouseEnter={() => setHovered(true)}
+                  onMouseLeave={() => setHovered(false)}
+                >
                   <div className="menu-trigger-row">
-                    <Link href={item.href} className={`nav-link${isActive(router.pathname, item.href) ? " is-active" : ""}`} aria-current={isActive(router.pathname, item.href) ? "page" : undefined}>
+                    <Link
+                      href={item.href}
+                      className={`nav-link${isActive(router.pathname, item.href) ? " is-active" : ""}`}
+                      aria-current={
+                        isActive(router.pathname, item.href)
+                          ? "page"
+                          : undefined
+                      }
+                    >
                       {item.label}
                     </Link>
-                    <button type="button" className="menu-caret" aria-label="Show service links" aria-expanded={menuOpen} aria-haspopup="true" onClick={() => setPinned((v) => !v)}>
+                    <button
+                      type="button"
+                      className="menu-caret"
+                      aria-label="Show service links"
+                      aria-expanded={menuOpen}
+                      aria-haspopup="true"
+                      onClick={() => setPinned((v) => !v)}
+                    >
                       <Icon name="ChevronDown" size={16} />
                     </button>
                   </div>
                   <ul className={`dropdown${menuOpen ? " is-open" : ""}`}>
                     {SERVICES.map((s) => (
                       <li key={s.slug}>
-                        <Link href={`/services#${s.slug}`} onClick={closeAll} tabIndex={menuOpen ? 0 : -1}>
+                        <Link
+                          href={`/services#${s.slug}`}
+                          onClick={closeAll}
+                          tabIndex={menuOpen ? 0 : -1}
+                        >
                           <Icon name={s.icon} size={18} />
                           <span>{s.title}</span>
                         </Link>
@@ -115,11 +160,17 @@ export default function Header() {
                 </li>
               ) : (
                 <li key={item.href}>
-                  <Link href={item.href} className={`nav-link${isActive(router.pathname, item.href) ? " is-active" : ""}`} aria-current={isActive(router.pathname, item.href) ? "page" : undefined}>
+                  <Link
+                    href={item.href}
+                    className={`nav-link${isActive(router.pathname, item.href) ? " is-active" : ""}`}
+                    aria-current={
+                      isActive(router.pathname, item.href) ? "page" : undefined
+                    }
+                  >
                     {item.label}
                   </Link>
                 </li>
-              )
+              ),
             )}
           </ul>
         </nav>
@@ -142,19 +193,39 @@ export default function Header() {
         </div>
       </div>
 
-      <div id="mobile-menu" ref={panelRef} className={`mobile-panel${mobileOpen ? " is-open" : ""}`} hidden={!mobileOpen} role="dialog" aria-label="Site menu">
+      <div
+        id="mobile-menu"
+        ref={panelRef}
+        className={`mobile-panel${mobileOpen ? " is-open" : ""}`}
+        hidden={!mobileOpen}
+        role="dialog"
+        aria-label="Site menu"
+      >
         <nav aria-label="Mobile">
           <ul>
             {NAV.map((item) => (
               <li key={item.href}>
-                <Link href={item.href} className={isActive(router.pathname, item.href) ? "is-active" : ""} aria-current={isActive(router.pathname, item.href) ? "page" : undefined} onClick={closeAll}>
+                <Link
+                  href={item.href}
+                  className={
+                    isActive(router.pathname, item.href) ? "is-active" : ""
+                  }
+                  aria-current={
+                    isActive(router.pathname, item.href) ? "page" : undefined
+                  }
+                  onClick={closeAll}
+                >
                   {item.label}
                 </Link>
               </li>
             ))}
           </ul>
         </nav>
-        <Link href="/contact" className="btn btn-primary mobile-cta" onClick={closeAll}>
+        <Link
+          href="/contact"
+          className="btn btn-primary mobile-cta"
+          onClick={closeAll}
+        >
           <span>Let&apos;s Talk</span>
           <Icon name="ArrowRight" size={18} className="btn-arrow" />
         </Link>

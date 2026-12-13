@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
-import { SERVICE_OPTIONS, validateContact } from "@/src/utils/validate";
+import {
+  SERVICE_OPTIONS,
+  validateContact,
+  MAX_MESSAGE_WORDS,
+  countWords,
+} from "@/src/utils/validate";
+
 import { SITE } from "@/src/data/site";
 import Icon from "./Icon";
 
@@ -39,6 +45,13 @@ export default function ContactForm({ initialService = "" }) {
   const [status, setStatus] = useState("idle");
   const [serverError, setServerError] = useState("");
 
+  // Live project details word count.
+  const messageWordCount = countWords(values.message);
+
+  const isNearWordLimit = messageWordCount >= MAX_MESSAGE_WORDS * 0.9;
+
+  const isOverWordLimit = messageWordCount > MAX_MESSAGE_WORDS;
+
   useEffect(() => {
     if (initialService) {
       setValues((v) => ({
@@ -50,6 +63,16 @@ export default function ContactForm({ initialService = "" }) {
 
   const set = (e) => {
     const { name, value } = e.target;
+
+    // Prevent project details from exceeding word limit.
+    if (name === "message" && countWords(value) > MAX_MESSAGE_WORDS) {
+      setErrors((er) => ({
+        ...er,
+        message: `Maximum ${MAX_MESSAGE_WORDS.toLocaleString()} words allowed.`,
+      }));
+
+      return;
+    }
 
     setValues((v) => ({
       ...v,
@@ -282,7 +305,7 @@ export default function ContactForm({ initialService = "" }) {
         </div>
       </div>
 
-      {/* Project details */}
+      {/* Project details with live word counter */}
       <div className={`field${errors.message ? " has-error" : ""}`}>
         <label htmlFor="cf-message">
           Project details
@@ -293,14 +316,38 @@ export default function ContactForm({ initialService = "" }) {
           id="cf-message"
           name="message"
           rows={6}
-          maxLength={3700}
           placeholder="What are you building, who is it for, and what would success look like?"
           value={values.message}
           onChange={set}
-          aria-invalid={!!errors.message}
-          aria-describedby={errors.message ? "cf-message-err" : undefined}
+          aria-invalid={!!errors.message || isOverWordLimit}
+          aria-describedby={
+            errors.message
+              ? "cf-message-count cf-message-err"
+              : "cf-message-count"
+          }
           required
         />
+
+        {/* Live word counter */}
+        <div className="project-word-info">
+          <span className="project-word-hint">
+            Maximum 2,500 words allowed.
+          </span>
+
+          <span
+            id="cf-message-count"
+            className={`project-word-count ${
+              messageWordCount >= MAX_MESSAGE_WORDS
+                ? "word-limit-reached"
+                : isNearWordLimit
+                  ? "word-limit-warning"
+                  : ""
+            }`}
+          >
+            {messageWordCount.toLocaleString()} /{" "}
+            {MAX_MESSAGE_WORDS.toLocaleString()} words
+          </span>
+        </div>
 
         {errors.message && (
           <p className="field-error" id="cf-message-err">

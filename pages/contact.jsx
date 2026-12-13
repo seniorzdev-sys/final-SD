@@ -9,10 +9,17 @@ import { SERVICE_OPTIONS } from "@/src/utils/validate";
 
 export default function Contact() {
   const { query } = useRouter();
-  const preset = typeof query.service === "string" && SERVICE_OPTIONS.includes(query.service) ? query.service : "";
+  const preset =
+    typeof query.service === "string" && SERVICE_OPTIONS.includes(query.service)
+      ? query.service
+      : "";
   return (
     <Layout>
-      <Seo title="Contact" path="/contact" description="Tell Seniorz Dev about your project. We'll reply with honest next steps." />
+      <Seo
+        title="Contact"
+        path="/contact"
+        description="Tell Seniorz Dev about your project. We'll reply with honest next steps."
+      />
       <PageHero
         eyebrow="START A CONVERSATION"
         title="Your next digital product starts with a conversation."
@@ -42,16 +49,20 @@ export default function Contact() {
                 <Icon name="Mail" size={20} />
                 <div>
                   <strong>New projects</strong>
-                  <a href={`mailto:${SITE.projectsEmail}`}>{SITE.projectsEmail}</a>
+                  <a href={`mailto:${SITE.projectsEmail}`}>
+                    {SITE.projectsEmail}
+                  </a>
                 </div>
               </li>
-              {SITE.phoneVerified && (<li>
-                <Icon name="Phone" size={20} />
-                <div>
-                  <strong>Phone</strong>
-                  <a href={`tel:${SITE.phoneHref}`}>{SITE.phone}</a>
-                </div>
-              </li>)}
+              {SITE.phoneVerified && (
+                <li>
+                  <Icon name="Phone" size={20} />
+                  <div>
+                    <strong>Phone</strong>
+                    <a href={`tel:${SITE.phoneHref}`}>{SITE.phone}</a>
+                  </div>
+                </li>
+              )}
               <li>
                 <Icon name="MapPin" size={20} />
                 <div>
@@ -63,8 +74,12 @@ export default function Contact() {
             <h3>Your next steps</h3>
             <ol className="next-steps">
               <li>We review your business goals and technical requirements.</li>
-              <li>We clarify requirements and suggest a discovery conversation.</li>
-              <li>We outline a proposed scope and next steps for your review.</li>
+              <li>
+                We clarify requirements and suggest a discovery conversation.
+              </li>
+              <li>
+                We outline a proposed scope and next steps for your review.
+              </li>
             </ol>
           </aside>
         </div>
