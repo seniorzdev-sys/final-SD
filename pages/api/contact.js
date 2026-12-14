@@ -1,5 +1,10 @@
 import { getSupabase } from "../../src/lib/supabase";
-import { validateContact } from "../../src/utils/validate";
+
+import {
+  validateContact,
+  countWords,
+  MAX_MESSAGE_WORDS,
+} from "../../src/utils/validate";
 
 const BUDGET_OPTIONS = [
   "Under $2,500",
@@ -29,7 +34,6 @@ export default async function handler(req, res) {
   try {
     const body = req.body || {};
 
-    // Reject unexpected input types.
     const fields = [
       "name",
       "email",
@@ -43,6 +47,7 @@ export default async function handler(req, res) {
 
     const values = {};
 
+    // Reject invalid input types.
     for (const field of fields) {
       const value = body[field];
 
@@ -58,8 +63,13 @@ export default async function handler(req, res) {
 
     // Honeypot spam protection.
     if (values.website) {
-      return res.status(200).json({ ok: true });
+      return res.status(200).json({
+        ok: true,
+      });
     }
+
+    // Normalize email address.
+    values.email = values.email.toLowerCase();
 
     // Server-side validation.
     const { errors, clean } = validateContact(values);
@@ -72,6 +82,7 @@ export default async function handler(req, res) {
       });
     }
 
+    // Validate budget.
     if (values.budget && !BUDGET_OPTIONS.includes(values.budget)) {
       return res.status(400).json({
         ok: false,
@@ -79,6 +90,7 @@ export default async function handler(req, res) {
       });
     }
 
+    // Validate timeline.
     if (values.timeline && !TIMELINE_OPTIONS.includes(values.timeline)) {
       return res.status(400).json({
         ok: false,
@@ -86,14 +98,33 @@ export default async function handler(req, res) {
       });
     }
 
-    if (
-      clean.name.length > 100 ||
-      clean.email.length > 254 ||
-      clean.message.length > 3700
-    ) {
+    // Validate name and email length.
+    if (clean.name.length > 100 || clean.email.length > 254) {
       return res.status(400).json({
         ok: false,
         message: "One or more fields are too long.",
+      });
+    }
+
+    // Maximum 2,500 words.
+    if (countWords(clean.message) > MAX_MESSAGE_WORDS) {
+      return res.status(400).json({
+        ok: false,
+        errors: {
+          message: "Maximum 2,500 words allowed.",
+        },
+        message: "Project details exceed the word limit.",
+      });
+    }
+
+    // Additional security limit.
+    if (clean.message.length > 50000) {
+      return res.status(400).json({
+        ok: false,
+        errors: {
+          message: "Project details are too long.",
+        },
+        message: "Project details are too long.",
       });
     }
 
@@ -111,7 +142,21 @@ export default async function handler(req, res) {
       timeline: values.timeline || null,
     });
 
+    // Handle database errors.
     if (error) {
+      // PostgreSQL duplicate submission violation.
+      if (
+        error.code === "23505" &&
+        error.message.includes("contact_inquiries_unique_submission")
+      ) {
+        return res.status(409).json({
+          ok: false,
+          duplicate: true,
+          message:
+            "This inquiry has already been submitted. Our team will get back to you shortly.",
+        });
+      }
+
       console.error("Supabase insert error:", error.message);
 
       return res.status(500).json({
@@ -120,6 +165,7 @@ export default async function handler(req, res) {
       });
     }
 
+    // Successful submission.
     return res.status(200).json({
       ok: true,
       message: "Message submitted successfully.",
@@ -134,10 +180,11 @@ export default async function handler(req, res) {
   }
 }
 
+// Request size for long project descriptions.
 export const config = {
   api: {
     bodyParser: {
-      sizeLimit: "32kb",
+      sizeLimit: "128kb",
     },
   },
 };
